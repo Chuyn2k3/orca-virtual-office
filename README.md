@@ -1,21 +1,22 @@
 # Văn phòng ảo cho Orca
 
-Panel ở thanh bên phải của Orca, hiện các bot như đang ngồi làm trong văn phòng. Mỗi nhóm chat là một phòng, mỗi bot một bàn.
+Panel ở thanh bên phải của Orca, hiện các bot như đang ngồi làm trong văn phòng. Mỗi nhóm chat là một phòng, mỗi bot một bàn. Có nhiều dự án thì chọn phòng ở hàng tên trên cùng.
 
 | Nhìn thấy | Nghĩa là |
 |---|---|
-| Đèn bàn vàng | Bot đang làm |
+| Đèn bàn vàng, bot gõ phím | Đang làm |
 | Đèn bàn cam | Đang làm hơn 30 phút, nên mở chat xem lại |
 | Đèn tắt | Rảnh |
-| Cờ hồng | Chờ bạn duyệt ở mục Needs you |
-| Màn hình đỏ | Lượt gần nhất bị lỗi |
+| Dấu ! hồng | Chờ bạn duyệt ở mục Needs you |
+| Dấu ! đỏ | Lượt gần nhất bị lỗi |
 | Bot cầm giấy đi sang bàn khác | Vừa gửi tin cho bot đó (tin thật, không diễn) |
+| Giấy nhớ trên bảng | Mỗi tờ một việc, màu theo trạng thái |
 
-Bấm vào một bot để xem câu vừa được giao và vừa trả lời.
+Dưới căn phòng là danh sách bot, bảng việc, worker và các tin trao đổi. Bấm vào bot hoặc tin nhắn để đọc nội dung.
 
 ## Chỉ xem
 
-Plugin chỉ chạy năm lệnh xem của Orca, liệt kê trong `src/cli.ts`: danh sách bot, danh sách chat, việc chờ duyệt, tin nhắn giữa các bot, worker đang chạy. Không gửi tin, không giao việc, không sửa file, không dùng mạng. Chỉ đọc khi panel đang mở.
+Plugin chỉ chạy năm lệnh xem của Orca, liệt kê trong `src/cli.ts`: danh sách bot, danh sách chat, danh sách việc, tin nhắn giữa các bot (cả nội dung), worker đang chạy. Không gửi tin, không giao việc, không sửa file, không dùng mạng. Chỉ đọc khi panel đang mở.
 
 Orca vẫn xếp plugin vào loại **trusted worker** vì nó phải chạy lệnh `orca`. Loại này có quyền ngang tài khoản của bạn trên máy, nên chỉ cài bản bạn tin.
 

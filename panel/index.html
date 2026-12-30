@@ -7,11 +7,18 @@
     <link rel="stylesheet" href="office.css" />
   </head>
   <body>
+    <nav id="tabs" aria-label="Dự án" hidden></nav>
     <p id="summary" role="status">Đang mở cửa văn phòng…</p>
-    <ul id="waiting"></ul>
-    <main id="rooms"></main>
-    <section id="workers" hidden><h2>Worker đang chạy</h2><ul></ul></section>
-    <section id="mail" hidden><h2>Vừa trao đổi</h2><ol></ol></section>
+    <ul id="calls"></ul>
+    <main id="office" hidden>
+      <div id="stage"><svg id="scene" aria-hidden="true"></svg><div id="plates"></div><p id="speech" hidden></p></div>
+      <div id="info">
+        <section><h2>Mọi người</h2><ul id="people"></ul><p id="unused"></p></section>
+        <section id="tasks"><h2>Bảng việc</h2><ul></ul></section>
+        <section id="workers"><h2>Worker đang chạy</h2><ul></ul></section>
+        <section id="mail"><h2>Trao đổi</h2><ul></ul></section>
+      </div>
+    </main>
     <script type="module" src="office.js"></script>
   </body>
 </html>

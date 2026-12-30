@@ -1,24 +1,25 @@
-// Biến dữ liệu thô của Orca thành văn phòng: phòng, người, tin nhắn. Không gọi gì ra ngoài.
+// Biến dữ liệu thô của Orca thành văn phòng: phòng, người, việc, tin nhắn. Không gọi gì ra ngoài.
 export type State = 'working' | 'waiting' | 'failed' | 'idle'
 export type Person = { name: string; state: State; since: number | null; asked: string | null; said: string | null; paused: boolean }
-export type Room = { name: string; private: boolean; people: Person[] }
-export type Message = { id: string; from: string; to: string; room: string; kind: 'handoff' | 'question' | 'reply' | 'note'; subject: string }
-export type Waiting = { bot: string; room: string; title: string }
+export type Task = { id: string; title: string; status: string; bot: string; at: number }
+export type Message = { id: string; from: string; to: string; kind: 'handoff' | 'question' | 'reply' | 'note'; subject: string; body: string; at: number | null }
+export type Room = { name: string; private: boolean; people: Person[]; tasks: Task[]; messages: Message[] }
 export type Worker = { id: string; name: string; agent: string; stalled: boolean }
-export type Office = { rooms: Room[]; messages: Message[]; waiting: Waiting[]; workers: Worker[] }
+export type Office = { rooms: Room[]; workers: Worker[] }
 
 type Chat = { id: string; title: string | null; lastActivityAt: number; lastAsked: string | null; lastSaid: string | null; closed?: boolean; lastTurn?: { state: string; outcome?: string; at: number } | null }
 export type Raw = {
   bots: { name: string; paused?: boolean }[]
   chats: Record<string, Chat[]>
-  waiting: Record<string, any[]>
+  tasks: Record<string, any[]>
   messages: any[]
   workers: any[]
 }
 
 export const PRIVATE_ROOM = 'Chat riêng'
-const isSeat = (chat: Chat) => chat.id.startsWith('bot-group-member-')
-const roomOf = (chat: Chat) => (isSeat(chat) ? chat.title || 'Nhóm chưa đặt tên' : PRIVATE_ROOM)
+const BODY_LIMIT = 1_600
+const isSeat = (id: unknown) => String(id ?? '').startsWith('bot-group-member-')
+const roomName = (chat: { id?: string; title?: string | null } | null | undefined) => (isSeat(chat?.id) ? chat?.title || 'Nhóm chưa đặt tên' : PRIVATE_ROOM)
 const isOpen = (chat: Chat) => chat.lastTurn?.state === 'open'
 
 function person(name: string, paused: boolean, chats: Chat[], waits: boolean): Person {
@@ -36,45 +37,53 @@ function kindOf(type: string, subject: string): Message['kind'] {
 export function buildOffice(raw: Raw): Office {
   const seat = new Map<string, { bot: string; room: string }>()
   const rooms = new Map<string, Room>()
-  const waiting: Waiting[] = []
-  for (const bot of raw.bots) {
-    for (const item of raw.waiting[bot.name] ?? []) {
-      const room = item.chat?.id?.startsWith('bot-group-member-') ? item.chat.title : PRIVATE_ROOM
-      waiting.push({ bot: bot.name, room: room || PRIVATE_ROOM, title: String(item.title ?? '') })
-    }
-    const byRoom = new Map<string, Chat[]>()
-    for (const chat of raw.chats[bot.name] ?? []) {
-      const room = roomOf(chat)
-      seat.set(chat.id, { bot: bot.name, room })
-      if (!chat.closed) byRoom.set(room, [...(byRoom.get(room) ?? []), chat])
-    }
-    for (const [name, chats] of byRoom) {
-      const room = rooms.get(name) ?? { name, private: name === PRIVATE_ROOM, people: [] }
-      const waits = waiting.some((item) => item.bot === bot.name && item.room === name)
-      room.people.push(person(bot.name, Boolean(bot.paused), chats, waits))
-      rooms.set(name, room)
-    }
+  const open = (name: string) => {
+    const room = rooms.get(name) ?? { name, private: name === PRIVATE_ROOM, people: [], tasks: [], messages: [] }
+    rooms.set(name, room)
+    return room
   }
 
-  const messages: Message[] = []
+  for (const bot of raw.bots) {
+    const byRoom = new Map<string, Chat[]>()
+    for (const chat of raw.chats[bot.name] ?? []) {
+      const name = roomName(chat)
+      seat.set(chat.id, { bot: bot.name, room: name })
+      if (!chat.closed) byRoom.set(name, [...(byRoom.get(name) ?? []), chat])
+    }
+    const waits = new Set<string>()
+    for (const item of raw.tasks[bot.name] ?? []) {
+      const name = roomName(item.chat)
+      if (item.status === 'needs-you') waits.add(name)
+      open(name).tasks.push({ id: String(item.uid ?? `${bot.name}-${item.number}`), title: String(item.title ?? ''), status: String(item.status), bot: bot.name, at: Number(item.lastActivityAt ?? 0) })
+    }
+    for (const [name, chats] of byRoom) open(name).people.push(person(bot.name, Boolean(bot.paused), chats, waits.has(name)))
+  }
+
   for (const row of raw.messages) {
-    const from = seat.get(String(row.from ?? '').replace('orca_session_id:', ''))
-    const to = seat.get(String(row.to ?? '').replace('orca_session_id:', ''))
+    const from = seat.get(String(row.from_handle ?? '').replace('orca_session_id:', ''))
+    const to = seat.get(String(row.to_handle ?? '').replace('orca_session_id:', ''))
     // Tin của worker hoặc của cuộc chat đã đóng thì không biết ai gửi: bỏ qua thay vì đoán.
     if (!from || !to || from.bot === to.bot) continue
     const subject = String(row.subject ?? '')
-    messages.push({ id: String(row.id), from: from.bot, to: to.bot, room: to.room, kind: kindOf(row.type, subject), subject: subject.replace(/^(re:\s*)+/i, '') })
+    const body = String(row.body ?? '').trim()
+    open(to.room).messages.push({
+      id: String(row.id), from: from.bot, to: to.bot, kind: kindOf(row.type, subject),
+      subject: subject.replace(/^(re:\s*)+/i, ''),
+      body: body.length > BODY_LIMIT ? `${body.slice(0, BODY_LIMIT)}…` : body,
+      at: Date.parse(row.created_at) || null
+    })
   }
 
-  const list = [...rooms.values()].sort((a, b) => Number(a.private) - Number(b.private) || a.name.localeCompare(b.name, 'vi'))
-  const groups = list.filter((room) => !room.private)
-  // Phòng chat riêng chỉ hiện khi có việc trong đó, hoặc khi chưa có nhóm nào.
-  const shown = list.filter((room) => !room.private || !groups.length || room.people.some((p) => p.state === 'working' || p.state === 'waiting'))
+  const list = [...rooms.values()].filter((room) => room.people.length)
+  for (const room of list) room.tasks.sort((a, b) => b.at - a.at)
+  list.sort((a, b) => Number(a.private) - Number(b.private) || a.name.localeCompare(b.name, 'vi'))
+  const busy = (room: Room) => room.people.some((p) => p.state === 'working' || p.state === 'waiting')
   const workers = raw.workers.map((row) => ({
     id: String(row.dispatchId),
     name: String(row.workspace ?? row.taskId ?? 'worker').split(/[\\/:]/).filter(Boolean).pop() ?? 'worker',
     agent: String(row.agent ?? 'worker'),
     stalled: Boolean(row.stalled)
   }))
-  return { rooms: shown, messages, waiting, workers }
+  // Phòng chat riêng chỉ hiện khi có việc trong đó, hoặc khi chưa có nhóm nào.
+  return { rooms: list.filter((room) => !room.private || list.length === 1 || busy(room)), workers }
 }

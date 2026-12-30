@@ -1,37 +1,40 @@
-import { VIEW, at, desk, el, figure, nameplate, route, seatsFor, shell } from './scene.js'
+import { VIEW, at, avatar, desk, doorstep, el, figure, plateAt, route, seatsFor, shell, sign, stickies } from './scene.js'
 
 const BUSY_MS = 4_000
 const QUIET_MS = 9_000
 const LONG_TURN = 30 * 60_000
-const SPEED = 62 // px mỗi giây
+const SPEED = 80 // đơn vị hình mỗi giây
 const VERB = { handoff: 'giao việc cho', question: 'hỏi', reply: 'trả lời', note: 'nhắn' }
+const STATUS = { 'needs-you': 'Chờ bạn', 'in-progress': 'Đang làm', waiting: 'Đang đợi', planned: 'Sắp làm', done: 'Xong', cancelled: 'Đã bỏ' }
+const ORDER = ['needs-you', 'in-progress', 'waiting', 'planned', 'done', 'cancelled']
+const RANK = { waiting: 0, failed: 1, working: 2, idle: 3 }
 const $ = (id) => document.getElementById(id)
 const still = matchMedia('(prefers-reduced-motion: reduce)')
+const pause = (ms) => new Promise((done) => setTimeout(done, ms))
 
-const rooms = new Map()
+let latest = null
+let current = null
 let seen = null
-let opened = null
 let timer = 0
+let trips = Promise.resolve()
+const stage = { crew: null, desks: new Map(), plates: new Map(), seats: new Map(), walkers: null, notes: null }
+/** Những dòng người dùng đang mở, giữ nguyên qua mỗi lần cập nhật. */
+const opened = new Set()
 
-function ago(time) {
-  const minutes = Math.floor((Date.now() - time) / 60_000)
-  if (minutes < 1) return 'vừa xong'
-  if (minutes < 60) return `${minutes} phút trước`
-  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} giờ trước`
-  return `${Math.floor(minutes / 1440)} ngày trước`
+const minutes = (time) => Math.max(0, Math.floor((Date.now() - time) / 60_000))
+function span(time) {
+  const m = minutes(time)
+  return m < 1 ? 'dưới 1 phút' : m < 60 ? `${m} phút` : m < 48 * 60 ? `${Math.floor(m / 60)} giờ` : `${Math.floor(m / 1440)} ngày`
 }
-function lasted(time) {
-  const minutes = Math.floor((Date.now() - time) / 60_000)
-  return minutes < 1 ? 'chưa tới 1 phút' : minutes < 60 ? `${minutes} phút` : `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`
-}
+const ago = (time) => (time ? (minutes(time) < 1 ? 'vừa xong' : `${span(time)} trước`) : '')
 const stuck = (person) => person.state === 'working' && person.since && Date.now() - person.since > LONG_TURN
 
-function describe(person) {
-  if (person.paused) return 'đang tạm nghỉ'
-  if (person.state === 'waiting') return 'chờ bạn duyệt'
-  if (person.state === 'working') return `đang làm ${lasted(person.since)}${stuck(person) ? ', lâu hơn bình thường, nên mở chat xem lại' : ''}`
-  if (person.state === 'failed') return `lượt gần nhất bị lỗi, ${ago(person.since)}`
-  return person.since ? `rảnh, làm xong ${ago(person.since)}` : 'chưa nhận việc nào ở đây'
+function condition(person) {
+  if (person.paused) return 'Đang tạm nghỉ'
+  if (person.state === 'waiting') return 'Chờ bạn duyệt'
+  if (person.state === 'failed') return `Bị lỗi ${ago(person.since)}`
+  if (person.state === 'working') return `Đang làm ${span(person.since)}`
+  return person.since ? `Xong ${ago(person.since)}` : 'Chưa có việc'
 }
 
 function html(tag, props = {}, ...children) {
@@ -40,147 +43,214 @@ function html(tag, props = {}, ...children) {
   return node
 }
 
-function makeRoom(room) {
-  const svg = el('svg', { viewBox: `0 0 ${VIEW.width} ${VIEW.height}`, role: 'group' })
-  svg.setAttribute('aria-label', `Phòng ${room.name}`)
-  const card = html('p', { className: 'card', hidden: true })
-  const node = html('section', { className: 'room' }, svg, card)
-  // Chữ trong hình co theo bề rộng panel, nên bù lại để luôn đọc được.
-  new ResizeObserver(([entry]) => svg.style.setProperty('--zoom', Math.min(1.5, Math.max(0.72, VIEW.width / Math.max(entry.contentRect.width, 1))))).observe(svg)
-  return { node, svg, card, desks: new Map(), seats: new Map(), crew: '', queue: Promise.resolve() }
+/** Dòng mở ra được. Khóa giúp giữ trạng thái mở khi danh sách được dựng lại. */
+function fold(key, className, head, body) {
+  if (!body.length) return html('li', { className }, html('div', { className: 'head' }, ...head))
+  const details = html('details', { open: opened.has(key) }, html('summary', { className: 'head' }, ...head), html('div', { className: 'body' }, ...body))
+  details.dataset.key = key
+  details.addEventListener('toggle', () => { if (details.isConnected) details.open ? opened.add(key) : opened.delete(key) })
+  return html('li', { className }, details)
 }
 
-function furnish(view, room) {
+/** Chỉ dựng lại danh sách khi nội dung đổi, để không cướp chỗ đang đọc hay ô đang chọn. */
+function fill(node, stamp, build) {
+  if (node.dataset.stamp === stamp) return
+  const focus = node.contains(document.activeElement) ? document.activeElement.closest('[data-key]')?.dataset.key : null
+  node.dataset.stamp = stamp
+  node.replaceChildren(...build())
+  if (focus) node.querySelector(`[data-key="${CSS.escape(focus)}"] summary`)?.focus()
+}
+
+function pick(name) {
+  const key = `p|${current}|${name}`
+  opened.has(key) ? opened.delete(key) : opened.add(key)
+  $('people').dataset.stamp = ''
+  render()
+  if (opened.has(key)) $('people').querySelector(`[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' })
+}
+
+function furnish(room) {
   const names = room.people.map((person) => person.name)
-  view.crew = names.join('|')
-  const { seats, standing } = seatsFor(names)
-  view.seats = seats
-  view.desks.clear()
-  view.svg.replaceChildren(shell(room.name))
-  for (const [name, seat] of [...seats].sort(([, a], [, b]) => a.x + a.y - (b.x + b.y))) {
-    const node = desk(name, seat)
-    const toggle = () => { opened = opened === `${room.name}|${name}` ? null : `${room.name}|${name}`; paint(view, view.room) }
-    node.addEventListener('click', toggle)
-    node.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle() } })
-    view.desks.set(name, node)
-    view.svg.append(node)
+  stage.crew = `${room.name}|${names.join('|')}`
+  stage.seats = seatsFor(names)
+  stage.desks.clear()
+  stage.plates.clear()
+  $('speech').hidden = true
+  $('plates').replaceChildren()
+  stage.notes = el('g')
+  $('scene').setAttribute('viewBox', `0 0 ${VIEW.width} ${VIEW.height}`)
+  $('scene').replaceChildren(shell(new Date().getHours()), sign(room.name), stage.notes)
+  for (const [name, seat] of [...stage.seats].sort(([, a], [, b]) => a.x + a.y - (b.x + b.y))) {
+    const node = desk(seat)
+    node.addEventListener('click', () => pick(name))
+    stage.desks.set(name, node)
+    $('scene').append(node)
+    const [x, y] = plateAt(seat)
+    const plate = html('button', { type: 'button' })
+    plate.style.left = `${(x / VIEW.width) * 100}%`
+    plate.style.top = `${(y / VIEW.height) * 100}%`
+    plate.addEventListener('click', () => pick(name))
+    stage.plates.set(name, plate)
+    $('plates').append(plate)
   }
-  view.names = new Map([...seats].map(([name, seat]) => [name, view.svg.appendChild(nameplate(name, seat))]))
-  view.walkers = view.svg.appendChild(el('g'))
-  view.node.querySelector('.standing')?.remove()
-  if (standing.length) view.node.append(html('p', { className: 'standing', textContent: `Chưa có bàn: ${standing.join(', ')}` }))
+  stage.walkers = $('scene').appendChild(el('g'))
 }
 
-function paint(view, room) {
-  view.room = room
-  if (view.crew !== room.people.map((person) => person.name).join('|')) furnish(view, room)
-  let shown = null
+function drawRoom(room) {
+  if (stage.crew !== `${room.name}|${room.people.map((person) => person.name).join('|')}`) furnish(room)
+  stage.notes.replaceChildren(...[stickies(sorted(room.tasks))])
   for (const person of room.people) {
-    const node = view.desks.get(person.name)
+    const node = stage.desks.get(person.name)
     if (!node) continue
-    const chosen = opened === `${room.name}|${person.name}`
-    if (chosen) shown = person
-    const away = node.classList.contains('away')
-    node.setAttribute('class', `desk ${person.state}${stuck(person) ? ' stuck' : ''}${person.paused ? ' paused' : ''}${chosen ? ' chosen' : ''}${away ? ' away' : ''}`)
-    view.names.get(person.name).setAttribute('class', `name ${person.state}${chosen ? ' chosen' : ''}`)
-    node.setAttribute('aria-label', `${person.name}, ${describe(person)}`)
-    node.setAttribute('aria-pressed', String(chosen))
-    node.querySelector('title').textContent = `${person.name}: ${describe(person)}`
+    const state = `${person.state}${stuck(person) ? ' stuck' : ''}${person.paused ? ' paused' : ''}`
+    node.setAttribute('class', `desk ${state}${node.classList.contains('away') ? ' away' : ''}`)
+    const plate = stage.plates.get(person.name)
+    plate.className = state
+    plate.setAttribute('aria-label', `${person.name}: ${condition(person)}`)
+    plate.setAttribute('aria-expanded', String(opened.has(`p|${current}|${person.name}`)))
+    plate.textContent = person.name
   }
-  view.card.hidden = !shown
-  if (shown) {
-    view.card.replaceChildren(html('strong', { textContent: shown.name }), ` ${describe(shown)}`)
-    if (shown.asked) view.card.append(html('span', {}, html('b', { textContent: 'Được giao' }), ` ${shown.asked}`))
-    if (shown.said) view.card.append(html('span', {}, html('b', { textContent: 'Trả lời' }), ` ${shown.said}`))
+}
+
+const sorted = (tasks) => [...tasks].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || b.at - a.at)
+
+function drawPeople(room) {
+  const active = room.people.filter((p) => p.since || p.state !== 'idle').sort((a, b) => RANK[a.state] - RANK[b.state] || (b.since ?? 0) - (a.since ?? 0))
+  const unused = room.people.filter((p) => !active.includes(p))
+  fill($('people'), JSON.stringify([current, active.map((p) => [p, condition(p)])]), () => active.map((person) => {
+    const working = person.state === 'working' || person.state === 'waiting'
+    const line = working ? person.asked : person.said ?? person.asked
+    const body = []
+    if (stuck(person)) body.push(html('p', { className: 'hint', textContent: 'Lâu hơn bình thường. Mở chat của bot này để xem có bị kẹt không.' }))
+    if (person.asked) body.push(html('h3', { textContent: 'Được giao' }), html('p', { textContent: person.asked }))
+    if (person.said) body.push(html('h3', { textContent: 'Trả lời gần nhất' }), html('p', { textContent: person.said }))
+    const head = [avatar(person.name), html('span', { className: 'who' }, html('strong', { textContent: person.name }), html('span', { className: 'when', textContent: condition(person) }), html('span', { className: 'line', textContent: line ?? '' }))]
+    return fold(`p|${current}|${person.name}`, `person ${person.state}${stuck(person) ? ' stuck' : ''}`, head, body)
+  }))
+  $('unused').textContent = unused.length ? `Chưa có việc ở đây: ${unused.map((p) => p.name).join(', ')}` : ''
+}
+
+function drawTasks(room) {
+  $('tasks').hidden = !room.tasks.length
+  const rows = sorted(room.tasks)
+  const shown = [...rows.filter((t) => t.status !== 'done' && t.status !== 'cancelled'), ...rows.filter((t) => t.status === 'done').slice(0, 5)]
+  fill($('tasks').lastElementChild, JSON.stringify(shown.map((t) => [t, ago(t.at)])), () => shown.map((task) =>
+    html('li', { className: 'task' }, html('span', { className: `chip ${task.status}`, textContent: STATUS[task.status] ?? task.status }), html('span', {}, task.title, html('small', { textContent: `${task.bot}, ${ago(task.at)}` })))))
+}
+
+function drawMail(room) {
+  $('mail').hidden = !room.messages.length
+  const shown = room.messages.slice(0, 10)
+  fill($('mail').lastElementChild, JSON.stringify([current, shown.map((m) => [m.id, ago(m.at)])]), () => shown.map((m) =>
+    fold(`m|${m.id}`, 'letter', [avatar(m.from), html('span', { className: 'who' }, html('strong', { textContent: `${m.from} ${VERB[m.kind]} ${m.to}` }), html('span', { className: 'when', textContent: ago(m.at) }), html('span', { className: 'line', textContent: m.subject }))], m.body ? [html('p', { textContent: m.body })] : [])))
+}
+
+function headline(room, workers) {
+  const count = (state) => room.people.filter((p) => p.state === state).length
+  const parts = []
+  if (count('working')) parts.push(`${count('working')} bot đang làm`)
+  if (workers.length) parts.push(`${workers.length} worker đang chạy`)
+  if (count('failed')) parts.push(`${count('failed')} bot bị lỗi`)
+  if (parts.length) return `${parts.join(', ')}.`
+  const last = Math.max(0, ...room.people.map((p) => p.since ?? 0))
+  return last ? `Mọi người đang rảnh. Việc gần nhất xong ${ago(last)}.` : 'Phòng đã sẵn sàng. Nhắn @Manager trong nhóm chat để giao việc đầu tiên.'
+}
+
+function drawTabs(rooms) {
+  $('tabs').hidden = rooms.length < 2
+  const mood = (room) => (room.people.some((p) => p.state === 'waiting') ? 'waiting' : room.people.some((p) => p.state === 'working') ? 'working' : '')
+  fill($('tabs'), JSON.stringify([current, rooms.map((r) => [r.name, mood(r)])]), () => rooms.map((room) => {
+    const tab = html('button', { type: 'button', className: mood(room), textContent: room.name })
+    if (room.name === current) tab.setAttribute('aria-current', 'true')
+    tab.addEventListener('click', () => { current = room.name; render() })
+    return tab
+  }))
+}
+
+function render() {
+  const { rooms, workers } = latest
+  $('office').hidden = !rooms.length
+  if (!rooms.length) {
+    $('tabs').hidden = true
+    $('calls').replaceChildren()
+    $('summary').textContent = 'Chưa có bot nào. Tạo bot ở mục Bots trong Orca, văn phòng sẽ tự hiện.'
+    return
   }
+  const room = rooms.find((r) => r.name === current) ?? rooms[0]
+  current = room.name
+  drawTabs(rooms)
+  $('summary').textContent = headline(room, workers)
+  const calls = rooms.flatMap((r) => r.tasks.filter((t) => t.status === 'needs-you').map((t) => ({ ...t, room: r.name })))
+  fill($('calls'), JSON.stringify([current, calls]), () => calls.map((t) => html('li', {}, html('strong', { textContent: `${t.bot} chờ bạn duyệt${t.room === current ? '' : ` ở ${t.room}`}` }), html('span', { textContent: t.title }), html('small', { textContent: 'Trả lời ở mục Needs you của Orca.' }))))
+  drawRoom(room)
+  drawPeople(room)
+  drawTasks(room)
+  $('workers').hidden = !workers.length
+  $('workers').lastElementChild.replaceChildren(...workers.map((w) => html('li', { className: 'task' }, html('span', { className: `chip ${w.stalled ? 'needs-you' : 'in-progress'}`, textContent: w.stalled ? 'Đứng im' : 'Đang chạy' }), html('span', {}, w.name, html('small', { textContent: w.agent })))))
+  drawMail(room)
 }
 
 /** Người gửi cầm giấy đi tới bàn người nhận rồi quay về. Chỉ chạy khi có tin nhắn thật. */
-async function deliver(view, message) {
-  const from = view.seats.get(message.from)
-  const to = view.seats.get(message.to)
-  const home = view.desks.get(message.from)
-  if (!from || !to || document.hidden) return
-  const note = el('text', { class: 'note', x: 4, y: VIEW.height - 6 })
-  note.textContent = `${message.from} ${VERB[message.kind]} ${message.to}`
-  if (still.matches) {
-    view.walkers.append(note)
-    await new Promise((done) => setTimeout(done, 3_500))
-    return note.remove()
+async function deliver(roomName, message) {
+  if (document.hidden || current !== roomName) return
+  const crew = stage.crew
+  const from = stage.seats.get(message.from)
+  const to = stage.seats.get(message.to)
+  const home = stage.desks.get(message.from)
+  if (!from || !to) return
+  const speech = $('speech')
+  const say = () => {
+    const [x, y] = at(...doorstep(to), 62)
+    speech.replaceChildren(html('strong', { textContent: `${message.from} ${VERB[message.kind]} ${message.to}` }), ` ${message.subject}`)
+    speech.style.left = `${Math.min(Math.max((x / VIEW.width) * 100, 26), 74)}%`
+    speech.style.top = `${(y / VIEW.height) * 100}%`
+    speech.hidden = false
   }
-  const walker = el('g', { class: 'walker' }, figure(from, true))
-  const paper = el('path', { class: 'paper', d: 'M5-18l8 2v9l-8-2z' })
-  walker.append(paper)
+  if (still.matches) {
+    say()
+    await pause(4_000)
+    speech.hidden = true
+    return
+  }
+  const paper = path('M7-24l11 3v12l-11-3z')
+  const walker = el('g', { class: 'walker' }, figure(from, true), paper)
   home.classList.add('away')
-  view.walkers.append(walker)
-  const go = async (path) => {
-    for (let i = 1; i < path.length; i++) {
-      const [a, b] = [at(...path[i - 1]), at(...path[i])]
-      const move = [a, b].map(([x, y]) => ({ transform: `translate(${x}px, ${y}px)` }))
-      await walker.animate(move, { duration: (Math.hypot(b[0] - a[0], b[1] - a[1]) / SPEED) * 1000, fill: 'forwards' }).finished
+  stage.walkers.append(walker)
+  const go = async (steps) => {
+    for (let i = 1; i < steps.length; i++) {
+      const [a, b] = [at(...steps[i - 1]), at(...steps[i])]
+      await walker.animate([a, b].map(([x, y]) => ({ transform: `translate(${x}px, ${y}px)` })), { duration: Math.max(1, (Math.hypot(b[0] - a[0], b[1] - a[1]) / SPEED) * 1000), fill: 'forwards' }).finished
     }
   }
-  const path = route(from, to)
   try {
-    await go(path)
+    const steps = route(from, to)
+    await go(steps)
     walker.classList.add('talking')
-    view.walkers.append(note)
-    await new Promise((done) => setTimeout(done, 1_700))
+    if (stage.crew === crew) say()
+    await pause(2_600)
+    speech.hidden = true
     paper.remove()
-    note.remove()
     walker.classList.remove('talking')
-    await go([...path].reverse())
+    await go([...steps].reverse())
   } finally {
     walker.remove()
-    note.remove()
     home.classList.remove('away')
   }
 }
-
-function summary(office) {
-  const all = office.rooms.flatMap((room) => room.people)
-  const working = all.filter((person) => person.state === 'working').length
-  const parts = [working ? `${working} bot đang làm` : 'Mọi người đang rảnh']
-  if (office.workers.length) parts.push(`${office.workers.length} worker đang chạy`)
-  if (office.waiting.length) parts.push(`${office.waiting.length} việc chờ bạn duyệt`)
-  return `${parts.join(', ')}.`
-}
-
-function show(office) {
-  document.body.classList.remove('broken')
-  $('summary').textContent = office.rooms.length ? summary(office) : 'Chưa có bot nào. Tạo bot ở mục Bots trong Orca, văn phòng sẽ tự hiện.'
-  $('waiting').replaceChildren(...office.waiting.map((item) => html('li', {}, html('strong', { textContent: item.bot }), ` chờ bạn duyệt: ${item.title}. Trả lời ở mục Needs you.`)))
-
-  const names = new Set(office.rooms.map((room) => room.name))
-  for (const [name, view] of rooms) if (!names.has(name)) { view.node.remove(); rooms.delete(name) }
-  office.rooms.forEach((room, index) => {
-    const view = rooms.get(room.name) ?? makeRoom(room)
-    rooms.set(room.name, view)
-    if ($('rooms').children[index] !== view.node) $('rooms').insertBefore(view.node, $('rooms').children[index] ?? null)
-    paint(view, room)
-  })
-
-  $('workers').hidden = !office.workers.length
-  $('workers').lastElementChild.replaceChildren(...office.workers.map((worker) => html('li', { textContent: `${worker.name} (${worker.agent})${worker.stalled ? ', có vẻ đang đứng im' : ''}` })))
-  $('mail').hidden = !office.messages.length
-  $('mail').lastElementChild.replaceChildren(...office.messages.slice(0, 6).map((m) => html('li', {}, html('strong', { textContent: `${m.from} ${VERB[m.kind]} ${m.to}` }), html('span', { textContent: m.subject }))))
-
-  // Tin có sẵn lúc mở panel là chuyện đã qua, không diễn lại.
-  const fresh = seen ? office.messages.filter((m) => !seen.has(m.id)).reverse().slice(-4) : []
-  seen = new Set([...(seen ?? []), ...office.messages.map((m) => m.id)])
-  for (const message of fresh) {
-    const view = rooms.get(message.room)
-    if (view) view.queue = view.queue.then(() => deliver(view, message)).catch(() => {})
-  }
-}
+const path = (d) => el('path', { d, class: 'sheet' })
 
 async function refresh() {
   clearTimeout(timer)
   let wait = QUIET_MS
   try {
-    const office = await orca.plugin.request('office.read')
-    show(office)
-    if (office.workers.length || office.rooms.some((room) => room.people.some((p) => p.state === 'working'))) wait = BUSY_MS
+    latest = await orca.plugin.request('office.read')
+    document.body.classList.remove('broken')
+    render()
+    if (latest.workers.length || latest.rooms.some((room) => room.people.some((p) => p.state === 'working'))) wait = BUSY_MS
+    // Tin có sẵn lúc mở panel là chuyện đã qua, không diễn lại.
+    const mail = latest.rooms.flatMap((room) => room.messages.map((message) => [room.name, message]))
+    if (seen) for (const [room, message] of mail.filter(([, m]) => !seen.has(m.id)).sort((a, b) => a[1].at - b[1].at).slice(-4)) trips = trips.then(() => deliver(room, message)).catch(() => {})
+    seen = new Set([...(seen ?? []), ...mail.map(([, message]) => message.id)])
   } catch (error) {
     document.body.classList.add('broken')
     $('summary').textContent = `Không đọc được trạng thái bot: ${error?.message ?? error}. Văn phòng sẽ tự thử lại.`

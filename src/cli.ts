@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path'
 const READS = {
   bots: () => ['bot', 'list'],
   chats: (bot: string) => ['bot', 'chats', '--bot', bot],
-  waiting: (bot: string) => ['bot', 'item', 'list', '--bot', bot, '--status', 'needs-you'],
-  messages: () => ['orchestration', 'inbox', '--limit', '30'],
+  tasks: (bot: string) => ['bot', 'item', 'list', '--bot', bot, '--all', '--limit', '30'],
+  messages: () => ['orchestration', 'inbox', '--limit', '30', '--full'],
   workers: () => ['orchestration', 'worker-list', '--terminal-state', 'active']
 } as const
 

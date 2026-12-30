@@ -5,7 +5,7 @@ import { createReader, type Reader } from './cli'
 import { buildOffice, type Office } from './office'
 
 const FRESH_MS = 2_500
-const WAITING_MS = 15_000
+const TASKS_MS = 12_000
 
 /** Đọc từng nhóm nhỏ để không mở quá nhiều tiến trình cùng lúc trên máy ít RAM. */
 async function eachBot<T>(names: string[], read: (name: string) => Promise<T>, fallback: T): Promise<Record<string, T>> {
@@ -23,7 +23,7 @@ async function eachBot<T>(names: string[], read: (name: string) => Promise<T>, f
 }
 
 export function createOfficeSource(read: Reader, now = Date.now) {
-  let waiting: { at: number; value: Record<string, any[]> } | null = null
+  let tasks: { at: number; value: Record<string, any[]> } | null = null
   let last: { at: number; value: Promise<Office> } | null = null
 
   async function load(): Promise<Office> {
@@ -34,10 +34,10 @@ export function createOfficeSource(read: Reader, now = Date.now) {
       read('messages').then((answer) => answer.messages, () => []),
       read('workers').then((answer) => answer.workers, () => [])
     ])
-    if (!waiting || now() - waiting.at > WAITING_MS) {
-      waiting = { at: now(), value: await eachBot(names, async (name) => (await read('waiting', name)).items, []) }
+    if (!tasks || now() - tasks.at > TASKS_MS) {
+      tasks = { at: now(), value: await eachBot(names, async (name) => (await read('tasks', name)).items, []) }
     }
-    return buildOffice({ bots, chats, waiting: waiting.value, messages, workers })
+    return buildOffice({ bots, chats, tasks: tasks.value, messages, workers })
   }
 
   return () => {

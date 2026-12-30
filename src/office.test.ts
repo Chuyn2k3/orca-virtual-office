@@ -11,7 +11,7 @@ const raw = (over: Partial<Raw> = {}): Raw => ({
     Manager: [seat('m1', 'Dr Mayday', { state: 'open', at: 5 }), home('mh')],
     BA: [seat('b1', 'Dr Mayday', { state: 'settled', outcome: 'success', at: 3 }), home('bh')]
   },
-  waiting: {}, messages: [], workers: [], ...over
+  tasks: {}, messages: [], workers: [], ...over
 })
 
 test('mỗi nhóm chat là một phòng, bot đang chạy lượt thì đang làm', () => {
@@ -34,29 +34,32 @@ test('chat riêng chỉ hiện khi có việc, hoặc khi chưa có nhóm', () =
   assert.deepEqual(buildOffice(raw({ chats: { Manager: [home('mh')], BA: [home('bh')] } })).rooms.map((r) => r.name), [PRIVATE_ROOM])
 })
 
-test('việc chờ duyệt làm đúng bot giơ tay ở đúng phòng', () => {
-  const office = buildOffice(raw({ waiting: { BA: [{ title: 'Duyệt yêu cầu', chat: { id: 'bot-group-member-b1', title: 'Dr Mayday' } }] } }))
-  assert.deepEqual(office.waiting, [{ bot: 'BA', room: 'Dr Mayday', title: 'Duyệt yêu cầu' }])
+test('việc của bot nằm đúng phòng, việc chờ duyệt làm đúng bot giơ tay', () => {
+  const chat = { id: 'bot-group-member-b1', title: 'Dr Mayday' }
+  const office = buildOffice(raw({ tasks: { BA: [{ uid: 'a', title: 'Đã xong', status: 'done', chat, lastActivityAt: 1 }, { uid: 'b', title: 'Duyệt yêu cầu', status: 'needs-you', chat, lastActivityAt: 2 }] } }))
+  assert.deepEqual(office.rooms[0].tasks.map((t) => [t.title, t.status, t.bot]), [['Duyệt yêu cầu', 'needs-you', 'BA'], ['Đã xong', 'done', 'BA']])
   assert.equal(office.rooms[0].people[1].state, 'waiting')
 })
 
-test('tin nhắn được gắn đúng người, tin không rõ người gửi bị bỏ', () => {
-  const mail = (id: string, from: string, to: string, type: string, subject: string) => ({ id, type, subject, from: `orca_session_id:${from}`, to: `orca_session_id:${to}` })
+test('tin nhắn gắn đúng người, đúng giờ; tin không rõ người gửi bị bỏ', () => {
+  const mail = (id: string, from: string, to: string, type: string, subject: string, body = '') => ({ id, type, subject, body, created_at: '2026-12-30T10:33:21Z', from_handle: `orca_session_id:${from}`, to_handle: `orca_session_id:${to}` })
   const { messages } = buildOffice(raw({ messages: [
-    mail('1', 'bot-group-member-m1', 'bot-group-member-b1', 'handoff', 'Phân tích'),
+    mail('1', 'bot-group-member-m1', 'bot-group-member-b1', 'handoff', 'Phân tích', 'x'.repeat(5000)),
     mail('2', 'bot-group-member-b1', 'bot-group-member-m1', 'status', 'Re: Phân tích'),
     mail('3', 'la-ai-do', 'bot-group-member-m1', 'status', 'x')
-  ] }))
+  ] })).rooms[0]
   assert.deepEqual(messages.map((m) => [m.from, m.to, m.kind, m.subject]), [['Manager', 'BA', 'handoff', 'Phân tích'], ['BA', 'Manager', 'reply', 'Phân tích']])
+  assert.equal(messages[0].at, Date.UTC(2026, 11, 30, 10, 33, 21))
+  assert.ok(messages[0].body.length < 1700)
 })
 
 test('chỉ có lệnh xem, tên bot không chèn được cờ lệnh', () => {
-  const all = (['bots', 'chats', 'waiting', 'messages', 'workers'] as const).map((name) => argsFor(name, 'BA').join(' '))
+  const all = (['bots', 'chats', 'tasks', 'messages', 'workers'] as const).map((name) => argsFor(name, 'BA').join(' '))
   assert.deepEqual(all, [
     'bot list --json',
     'bot chats --bot BA --json',
-    'bot item list --bot BA --status needs-you --json',
-    'orchestration inbox --limit 30 --json',
+    'bot item list --bot BA --all --limit 30 --json',
+    'orchestration inbox --limit 30 --full --json',
     'orchestration worker-list --terminal-state active --json'
   ])
   assert.throws(() => argsFor('chats', '--all'))
