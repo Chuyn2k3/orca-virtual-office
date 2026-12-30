@@ -29,6 +29,21 @@ function person(name: string, paused: boolean, chats: Chat[], waits: boolean): P
   return { name, state, paused, since: chat.lastTurn?.at ?? null, asked: chat.lastAsked, said: chat.lastSaid }
 }
 
+/** Việc do bot khác giao tới kèm một dòng mã ở đầu và bị Orca cắt ở 200 ký tự. */
+const ENVELOPE = /^\W*From: \S+ \(orca_session_id:([^)\s]+)\) \(\w+\)\W*Subject:\s*/i
+
+/** Thay phần mã bằng tên người giao và tiêu đề đầy đủ; lấy câu trả lời từ tin nhắn nếu bot trả lời ở đó. */
+function readable(person: Person, room: Room, botOf: (chat: string) => string | undefined) {
+  const envelope = person.asked?.match(ENVELOPE)
+  if (envelope) {
+    const text = person.asked!.slice(envelope[0].length).replace(/^(re:\s*)+/i, '').trim()
+    const giver = botOf(envelope[1])
+    const source = room.messages.find((m) => m.to === person.name && m.subject && (text.startsWith(m.subject) || m.subject.startsWith(text)))
+    person.asked = `${giver ? `${giver}: ` : ''}${source?.subject ?? text}`
+  }
+  if (!person.said) person.said = room.messages.filter((m) => m.from === person.name && m.body).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0]?.body ?? null
+}
+
 function kindOf(type: string, subject: string): Message['kind'] {
   if (type === 'handoff' || type === 'question') return type
   return /^re:/i.test(subject) ? 'reply' : 'note'
@@ -73,6 +88,8 @@ export function buildOffice(raw: Raw): Office {
       at: Date.parse(row.created_at) || null
     })
   }
+
+  for (const room of rooms.values()) for (const one of room.people) readable(one, room, (chat) => seat.get(chat)?.bot)
 
   const list = [...rooms.values()].filter((room) => room.people.length)
   for (const room of list) room.tasks.sort((a, b) => b.at - a.at)

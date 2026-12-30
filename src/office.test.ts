@@ -53,6 +53,19 @@ test('tin nhắn gắn đúng người, đúng giờ; tin không rõ người g�
   assert.ok(messages[0].body.length < 1700)
 })
 
+test('việc do bot khác giao hiện tên người giao và tiêu đề, không hiện mã', () => {
+  const data = raw({ messages: [
+    { id: '1', type: 'question', subject: 'Dr Mayday #0: Đọc tài liệu và tóm tắt', body: 'Đọc đi', created_at: '2026-12-30T10:00:00Z', from_handle: 'orca_session_id:bot-group-member-m1', to_handle: 'orca_session_id:bot-group-member-b1' },
+    { id: '2', type: 'status', subject: 'Re: Dr Mayday #0', body: 'Đã đọc xong', created_at: '2026-12-30T10:05:00Z', from_handle: 'orca_session_id:bot-group-member-b1', to_handle: 'orca_session_id:bot-group-member-m1' }
+  ] })
+  const chat = data.chats.BA.find((c) => c.id === 'bot-group-member-b1')!
+  chat.lastAsked = '──── From: ORCA_SESSION_ID:BOT-GROUP-MEMBER-M1 (orca_session_id:bot-group-member-m1) (question) ──── Subject: Re: Dr Mayday #0: Đọc tài '
+  chat.lastSaid = ''
+  const ba = buildOffice(data).rooms[0].people[1]
+  assert.equal(ba.asked, 'Manager: Dr Mayday #0: Đọc tài liệu và tóm tắt')
+  assert.equal(ba.said, 'Đã đọc xong')
+})
+
 test('chỉ có lệnh xem, tên bot không chèn được cờ lệnh', () => {
   const all = (['bots', 'chats', 'tasks', 'messages', 'workers'] as const).map((name) => argsFor(name, 'BA').join(' '))
   assert.deepEqual(all, [

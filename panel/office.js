@@ -29,6 +29,9 @@ function span(time) {
 const ago = (time) => (time ? (minutes(time) < 1 ? 'vừa xong' : `${span(time)} trước`) : '')
 const stuck = (person) => person.state === 'working' && person.since && Date.now() - person.since > LONG_TURN
 
+/** Bỏ ký hiệu định dạng để dòng tóm tắt dễ đọc. */
+const plain = (text) => (text ?? '').replace(/[`*#>|]+/g, '').replace(/\s+/g, ' ').trim()
+
 function condition(person) {
   if (person.paused) return 'Đang tạm nghỉ'
   if (person.state === 'waiting') return 'Chờ bạn duyệt'
@@ -119,12 +122,12 @@ function drawPeople(room) {
   const unused = room.people.filter((p) => !active.includes(p))
   fill($('people'), JSON.stringify([current, active.map((p) => [p, condition(p)])]), () => active.map((person) => {
     const working = person.state === 'working' || person.state === 'waiting'
-    const line = working ? person.asked : person.said ?? person.asked
+    const line = working ? person.asked : person.said || person.asked
     const body = []
     if (stuck(person)) body.push(html('p', { className: 'hint', textContent: 'Lâu hơn bình thường. Mở chat của bot này để xem có bị kẹt không.' }))
     if (person.asked) body.push(html('h3', { textContent: 'Được giao' }), html('p', { textContent: person.asked }))
     if (person.said) body.push(html('h3', { textContent: 'Trả lời gần nhất' }), html('p', { textContent: person.said }))
-    const head = [avatar(person.name), html('span', { className: 'who' }, html('strong', { textContent: person.name }), html('span', { className: 'when', textContent: condition(person) }), html('span', { className: 'line', textContent: line ?? '' }))]
+    const head = [avatar(person.name), html('span', { className: 'who' }, html('strong', { textContent: person.name }), html('span', { className: 'when', textContent: condition(person) }), html('span', { className: 'line', textContent: plain(line) }))]
     return fold(`p|${current}|${person.name}`, `person ${person.state}${stuck(person) ? ' stuck' : ''}`, head, body)
   }))
   $('unused').textContent = unused.length ? `Chưa có việc ở đây: ${unused.map((p) => p.name).join(', ')}` : ''
