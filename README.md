@@ -1,16 +1,21 @@
 # Văn phòng ảo cho Orca
 
-Panel ở thanh bên phải của Orca, hiện các bot như đang ngồi làm trong văn phòng. Mỗi nhóm chat là một phòng, mỗi bot một bàn. Có nhiều dự án thì chọn phòng ở hàng tên trên cùng.
+Panel ở thanh bên phải của Orca, hiện các bot như đang làm trong một trung tâm điều hành. Mỗi nhóm chat là một phòng, mỗi bot một bàn với màu ánh sáng riêng. Có nhiều dự án thì chọn phòng ở hàng tên trên cùng.
 
 | Nhìn thấy | Nghĩa là |
 |---|---|
-| Đèn bàn vàng, bot gõ phím | Đang làm |
-| Đèn bàn cam | Đang làm hơn 30 phút, nên mở chat xem lại |
-| Đèn tắt | Rảnh |
+| Màn hình ảnh nổi, vòng sáng quanh bàn, mạch sáng chảy dưới sàn | Đang làm |
+| Vòng sáng cam, đứng yên | Đang làm hơn 30 phút, nên mở chat xem lại |
+| Bàn không sáng | Rảnh |
 | Dấu ! hồng | Chờ bạn duyệt ở mục Needs you |
 | Dấu ! đỏ | Lượt gần nhất bị lỗi |
-| Bot cầm giấy đi sang bàn khác | Vừa gửi tin cho bot đó (tin thật, không diễn) |
-| Giấy nhớ trên bảng | Mỗi tờ một việc, màu theo trạng thái |
+| Bot mang bảng sáng đi sang bàn khác | Vừa giao việc cho bot đó |
+| Tia sáng chạy dọc sàn sang bàn khác | Vừa hỏi, trả lời hoặc nhắn cho bot đó |
+| Vành sáng ở góc trước, kèm số như 2/7 | Số việc đã xong trên tổng số việc |
+| Màn hình lớn trên tường | Mỗi thẻ một việc, mỗi cột một trạng thái |
+| Drone bay cạnh vành sáng | Mỗi chiếc là một worker đang chạy (tối đa bốn) |
+
+Mọi hiệu ứng về công việc đều theo dữ liệu thật của Orca. Khi máy bật chế độ giảm chuyển động thì các hiệu ứng đứng yên.
 
 Dưới căn phòng là danh sách bot, bảng việc, worker và các tin trao đổi. Bấm vào bot hoặc tin nhắn để đọc nội dung.
 

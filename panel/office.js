@@ -1,9 +1,9 @@
-import { VIEW, at, avatar, desk, doorstep, el, figure, plateAt, route, seatsFor, shell, sign, stickies } from './scene.js'
+import { VIEW, at, avatar, board, core, desk, doorstep, drones, el, figure, lookOf, plateAt, pulse, route, seatsFor, shell, sign, trace } from './scene.js'
 
 const BUSY_MS = 4_000
 const QUIET_MS = 9_000
 const LONG_TURN = 30 * 60_000
-const SPEED = 80 // đơn vị hình mỗi giây
+const SPEED = 95 // đơn vị hình mỗi giây
 const VERB = { handoff: 'giao việc cho', question: 'hỏi', reply: 'trả lời', note: 'nhắn' }
 const STATUS = { 'needs-you': 'Chờ bạn', 'in-progress': 'Đang làm', waiting: 'Đang đợi', planned: 'Sắp làm', done: 'Xong', cancelled: 'Đã bỏ' }
 const ORDER = ['needs-you', 'in-progress', 'waiting', 'planned', 'done', 'cancelled']
@@ -17,7 +17,8 @@ let current = null
 let seen = null
 let timer = 0
 let trips = Promise.resolve()
-const stage = { crew: null, desks: new Map(), plates: new Map(), seats: new Map(), walkers: null, notes: null }
+/** Các lớp của căn phòng, dựng lại mỗi khi đổi dự án hoặc đổi người. */
+const stage = { crew: null, desks: new Map(), plates: new Map(), traces: new Map(), seats: new Map() }
 /** Những dòng người dùng đang mở, giữ nguyên qua mỗi lần cập nhật. */
 const opened = new Set()
 
@@ -64,6 +65,14 @@ function fill(node, stamp, build) {
   if (focus) node.querySelector(`[data-key="${CSS.escape(focus)}"] summary`)?.focus()
 }
 
+/** Ảnh đại diện có viền sáng theo vai; thêm người nhận thì hiện chồng ở góc. */
+function face(name, other) {
+  const node = html('span', { className: 'face' }, avatar(name))
+  node.style.setProperty('--role', lookOf(name).light)
+  if (other) node.append(avatar(other))
+  return node
+}
+
 function pick(name) {
   const key = `p|${current}|${name}`
   opened.has(key) ? opened.delete(key) : opened.add(key)
@@ -78,35 +87,53 @@ function furnish(room) {
   stage.seats = seatsFor(names)
   stage.desks.clear()
   stage.plates.clear()
+  stage.traces.clear()
   $('speech').hidden = true
   $('plates').replaceChildren()
-  stage.notes = el('g')
-  $('scene').setAttribute('viewBox', `0 0 ${VIEW.width} ${VIEW.height}`)
-  $('scene').replaceChildren(shell(new Date().getHours()), sign(room.name), stage.notes)
-  for (const [name, seat] of [...stage.seats].sort(([, a], [, b]) => a.x + a.y - (b.x + b.y))) {
-    const node = desk(seat)
+  const scene = $('scene')
+  const layer = () => el('g')
+  Object.assign(stage, { board: layer(), core: layer(), drones: layer(), links: layer(), walkers: layer() })
+  const wires = layer()
+  const crew = layer()
+  scene.setAttribute('viewBox', `0 0 ${VIEW.width} ${VIEW.height}`)
+  scene.replaceChildren(shell(new Date().getHours()), sign(room.name), stage.board, wires, crew, stage.links, stage.core, stage.walkers, stage.drones)
+  ;[...stage.seats].sort(([, a], [, b]) => a.x + a.y - (b.x + b.y)).forEach(([name, seat], i) => {
+    const node = desk(seat, name, i)
     node.addEventListener('click', () => pick(name))
     stage.desks.set(name, node)
-    $('scene').append(node)
-    const [x, y] = plateAt(seat)
+    crew.append(node)
+    const wire = trace(seat, i)
+    stage.traces.set(name, wire)
+    wires.append(wire)
     const plate = html('button', { type: 'button' })
+    const [x, y] = plateAt(seat)
     plate.style.left = `${(x / VIEW.width) * 100}%`
     plate.style.top = `${(y / VIEW.height) * 100}%`
+    plate.style.setProperty('--role', seat.light)
     plate.addEventListener('click', () => pick(name))
     stage.plates.set(name, plate)
     $('plates').append(plate)
-  }
-  stage.walkers = $('scene').appendChild(el('g'))
+  })
+  // Khởi động phòng một lần khi mở hoặc đổi dự án.
+  scene.classList.remove('boot')
+  void scene.getBoundingClientRect()
+  scene.classList.add('boot')
 }
 
-function drawRoom(room) {
+function drawRoom(room, workers) {
   if (stage.crew !== `${room.name}|${room.people.map((person) => person.name).join('|')}`) furnish(room)
-  stage.notes.replaceChildren(...[stickies(sorted(room.tasks))])
+  const tasks = sorted(room.tasks)
+  const stamp = JSON.stringify(tasks.map((task) => [task.id, task.status]))
+  fill(stage.board, stamp, () => [board(tasks)])
+  fill(stage.core, stamp, () => [core(tasks)])
+  fill(stage.drones, JSON.stringify(workers.map((worker) => [worker.id, worker.stalled])), () => [drones(workers)])
+  $('scene').classList.toggle('live', workers.length > 0 || room.people.some((person) => person.state === 'working'))
   for (const person of room.people) {
     const node = stage.desks.get(person.name)
     if (!node) continue
     const state = `${person.state}${stuck(person) ? ' stuck' : ''}${person.paused ? ' paused' : ''}`
     node.setAttribute('class', `desk ${state}${node.classList.contains('away') ? ' away' : ''}`)
+    stage.traces.get(person.name).setAttribute('class', `trace ${state}`)
     const plate = stage.plates.get(person.name)
     plate.className = state
     plate.setAttribute('aria-label', `${person.name}: ${condition(person)}`)
@@ -127,7 +154,7 @@ function drawPeople(room) {
     if (stuck(person)) body.push(html('p', { className: 'hint', textContent: 'Lâu hơn bình thường. Mở chat của bot này để xem có bị kẹt không.' }))
     if (person.asked) body.push(html('h3', { textContent: 'Được giao' }), html('p', { textContent: person.asked }))
     if (person.said) body.push(html('h3', { textContent: 'Trả lời gần nhất' }), html('p', { textContent: person.said }))
-    const head = [avatar(person.name), html('span', { className: 'who' }, html('strong', { textContent: person.name }), html('span', { className: 'when', textContent: condition(person) }), html('span', { className: 'line', textContent: plain(line) }))]
+    const head = [face(person.name), html('span', { className: 'who' }, html('strong', { textContent: person.name }), html('span', { className: 'when', textContent: condition(person) }), html('span', { className: 'line', textContent: plain(line) }))]
     return fold(`p|${current}|${person.name}`, `person ${person.state}${stuck(person) ? ' stuck' : ''}`, head, body)
   }))
   $('unused').textContent = unused.length ? `Chưa có việc ở đây: ${unused.map((p) => p.name).join(', ')}` : ''
@@ -136,6 +163,10 @@ function drawPeople(room) {
 function drawTasks(room) {
   $('tasks').hidden = !room.tasks.length
   const rows = sorted(room.tasks)
+  const counted = rows.filter((t) => t.status !== 'cancelled')
+  const done = counted.filter((t) => t.status === 'done').length
+  $('progress').replaceChildren(...[...counted].sort((a, b) => ORDER.indexOf(b.status) - ORDER.indexOf(a.status)).map((t) => html('i', { className: t.status })))
+  $('tally').textContent = `${done} trên ${counted.length} việc đã xong`
   const shown = [...rows.filter((t) => t.status !== 'done' && t.status !== 'cancelled'), ...rows.filter((t) => t.status === 'done').slice(0, 5)]
   fill($('tasks').lastElementChild, JSON.stringify(shown.map((t) => [t, ago(t.at)])), () => shown.map((task) =>
     html('li', { className: 'task' }, html('span', { className: `chip ${task.status}`, textContent: STATUS[task.status] ?? task.status }), html('span', {}, task.title, html('small', { textContent: `${task.bot}, ${ago(task.at)}` })))))
@@ -145,7 +176,7 @@ function drawMail(room) {
   $('mail').hidden = !room.messages.length
   const shown = room.messages.slice(0, 10)
   fill($('mail').lastElementChild, JSON.stringify([current, shown.map((m) => [m.id, ago(m.at)])]), () => shown.map((m) =>
-    fold(`m|${m.id}`, 'letter', [avatar(m.from), html('span', { className: 'who' }, html('strong', { textContent: `${m.from} ${VERB[m.kind]} ${m.to}` }), html('span', { className: 'when', textContent: ago(m.at) }), html('span', { className: 'line', textContent: m.subject }))], m.body ? [html('p', { textContent: m.body })] : [])))
+    fold(`m|${m.id}`, 'letter', [face(m.from, m.to), html('span', { className: 'who' }, html('strong', { textContent: `${m.from} ${VERB[m.kind]} ${m.to}` }), html('span', { className: 'when', textContent: ago(m.at) }), html('span', { className: 'line', textContent: m.subject }))], m.body ? [html('p', { textContent: m.body })] : [])))
 }
 
 function headline(room, workers) {
@@ -185,7 +216,7 @@ function render() {
   $('summary').textContent = headline(room, workers)
   const calls = rooms.flatMap((r) => r.tasks.filter((t) => t.status === 'needs-you').map((t) => ({ ...t, room: r.name })))
   fill($('calls'), JSON.stringify([current, calls]), () => calls.map((t) => html('li', {}, html('strong', { textContent: `${t.bot} chờ bạn duyệt${t.room === current ? '' : ` ở ${t.room}`}` }), html('span', { textContent: t.title }), html('small', { textContent: 'Trả lời ở mục Needs you của Orca.' }))))
-  drawRoom(room)
+  drawRoom(room, workers)
   drawPeople(room)
   drawTasks(room)
   $('workers').hidden = !workers.length
@@ -193,30 +224,16 @@ function render() {
   drawMail(room)
 }
 
-/** Người gửi cầm giấy đi tới bàn người nhận rồi quay về. Chỉ chạy khi có tin nhắn thật. */
-async function deliver(roomName, message) {
-  if (document.hidden || current !== roomName) return
-  const crew = stage.crew
-  const from = stage.seats.get(message.from)
-  const to = stage.seats.get(message.to)
-  const home = stage.desks.get(message.from)
-  if (!from || !to) return
-  const speech = $('speech')
-  const say = () => {
-    const [x, y] = at(...doorstep(to), 62)
-    speech.replaceChildren(html('strong', { textContent: `${message.from} ${VERB[message.kind]} ${message.to}` }), ` ${message.subject}`)
-    speech.style.left = `${Math.min(Math.max((x / VIEW.width) * 100, 26), 74)}%`
-    speech.style.top = `${(y / VIEW.height) * 100}%`
-    speech.hidden = false
-  }
-  if (still.matches) {
-    say()
-    await pause(4_000)
-    speech.hidden = true
-    return
-  }
-  const paper = path('M7-24l11 3v12l-11-3z')
-  const walker = el('g', { class: 'walker' }, figure(from, true), paper)
+const place = (node, [x, y]) => {
+  node.style.left = `${Math.min(Math.max((x / VIEW.width) * 100, 26), 74)}%`
+  node.style.top = `${(y / VIEW.height) * 100}%`
+}
+
+/** Giao việc: người gửi mang bảng sáng tới tận bàn rồi quay về. */
+async function walk(from, to, home, say) {
+  const tablet = el('path', { d: 'M6-24l12 3.500v12l-12-3.500z', class: 'carried' })
+  const walker = el('g', { class: 'walker' }, figure(from, true), tablet)
+  walker.style.setProperty('--role', from.light)
   home.classList.add('away')
   stage.walkers.append(walker)
   const go = async (steps) => {
@@ -229,10 +246,10 @@ async function deliver(roomName, message) {
     const steps = route(from, to)
     await go(steps)
     walker.classList.add('talking')
-    if (stage.crew === crew) say()
+    say(at(...doorstep(to), 62))
     await pause(2_600)
-    speech.hidden = true
-    paper.remove()
+    $('speech').hidden = true
+    tablet.remove()
     walker.classList.remove('talking')
     await go([...steps].reverse())
   } finally {
@@ -240,7 +257,50 @@ async function deliver(roomName, message) {
     home.classList.remove('away')
   }
 }
-const path = (d) => el('path', { d, class: 'sheet' })
+
+/** Hỏi, trả lời, nhắn: một gói dữ liệu chạy dọc sàn sang bàn người nhận. */
+async function transmit(from, to, say) {
+  const node = pulse(route(from, to), to, from.light)
+  stage.links.append(node)
+  try {
+    const length = node.firstChild.getTotalLength()
+    const timing = { duration: Math.max(500, (length / 260) * 1000), easing: 'cubic-bezier(.4, 0, .3, 1)', fill: 'forwards' }
+    const [tail, spark, hot, ripple] = node.children
+    tail.animate([{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], timing)
+    hot.animate([{ strokeDashoffset: 3 }, { strokeDashoffset: -97 }], timing)
+    await spark.animate([{ strokeDashoffset: 12 }, { strokeDashoffset: -88 }], timing).finished
+    ripple.animate([{ opacity: 1, transform: 'scale(.35)' }, { opacity: 0, transform: 'scale(1.25)' }], { duration: 900, easing: 'ease-out', fill: 'forwards' })
+    say(at(to.x, to.y - 0.7, 66))
+    await pause(2_400)
+    await node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, fill: 'forwards' }).finished
+  } finally {
+    node.remove()
+    $('speech').hidden = true
+  }
+}
+
+/** Diễn lại một tin nhắn thật vừa tới. */
+async function deliver(roomName, message) {
+  if (document.hidden || current !== roomName) return
+  const crew = stage.crew
+  const from = stage.seats.get(message.from)
+  const to = stage.seats.get(message.to)
+  if (!from || !to) return
+  const speech = $('speech')
+  const say = (spot) => {
+    if (stage.crew !== crew) return
+    speech.replaceChildren(html('strong', { textContent: `${message.from} ${VERB[message.kind]} ${message.to}` }), ` ${message.subject}`)
+    place(speech, spot)
+    speech.hidden = false
+  }
+  if (still.matches) {
+    say(at(to.x, to.y - 0.7, 66))
+    await pause(4_000)
+    speech.hidden = true
+    return
+  }
+  await (message.kind === 'handoff' ? walk(from, to, stage.desks.get(message.from), say) : transmit(from, to, say))
+}
 
 async function refresh() {
   clearTimeout(timer)
