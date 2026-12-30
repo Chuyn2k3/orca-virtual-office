@@ -1,0 +1,17 @@
+{
+  "manifestVersion": 2,
+  "id": "virtual-office",
+  "name": "Văn phòng ảo",
+  "version": "0.1.0",
+  "description": "Xem các bot của bạn làm việc trong văn phòng: mỗi nhóm chat một phòng, mỗi bot một bàn. Chỉ xem, không điều khiển bot.",
+  "engines": { "orca": ">=1.4.246" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      { "id": "office", "title": "Văn phòng", "icon": "bot", "entry": "panel/index.html" }
+    ]
+  },
+  "capabilities": []
+}
