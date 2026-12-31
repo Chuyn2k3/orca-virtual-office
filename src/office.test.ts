@@ -98,7 +98,28 @@ test('một bot đọc lỗi không làm hỏng cả văn phòng, hỏi dồn kh
 
 test('Orca không trả lời thì báo lỗi và lần sau thử lại', async () => {
   let calls = 0
-  const source = createOfficeSource(async () => { calls++; throw new Error('Orca tắt') }, () => 1000)
+  const source = createOfficeSource(async (name) => { if (name === 'bots') calls++; throw new Error('Orca tắt') }, () => 1000)
   await assert.rejects(source()); await assert.rejects(source())
   assert.equal(calls, 2)
+})
+
+test('bot bận đọc mỗi lượt, bot rảnh đọc thưa, có tin mới thì đọc ngay', async () => {
+  let clock = 0
+  let asked: string[] = []
+  const data = raw()
+  const source = createOfficeSource(async (name, bot) => {
+    asked.push(bot ? `${name} ${bot}` : name)
+    if (name === 'bots') return { bots: data.bots }
+    if (name === 'chats') return { chats: data.chats[bot!] }
+    if (name === 'tasks') return { items: [] }
+    return { messages: data.messages, workers: [] }
+  }, () => clock)
+  const next = async (ms: number) => { clock += ms; asked = []; await source(); return asked.filter((one) => !['messages', 'workers'].includes(one)).sort() }
+  assert.deepEqual(await next(0), ['bots', 'chats BA', 'chats Manager', 'tasks BA', 'tasks Manager'])
+  assert.deepEqual(await next(4000), ['chats Manager'])
+  data.messages.push({ id: '1', type: 'handoff', subject: 'x', from_handle: 'orca_session_id:bot-group-member-m1', to_handle: 'orca_session_id:bot-group-member-b1' })
+  assert.deepEqual(await next(4000), ['chats BA', 'chats Manager'])
+  assert.deepEqual(await next(4500), ['chats Manager', 'tasks Manager'])
+  assert.deepEqual(await next(4500), ['chats BA', 'chats Manager'])
+  assert.deepEqual(await next(20000), ['bots', 'chats BA', 'chats Manager', 'tasks BA', 'tasks Manager'])
 })
