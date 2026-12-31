@@ -1,6 +1,6 @@
 // Biến dữ liệu thô của Orca thành văn phòng: phòng, người, việc, tin nhắn. Không gọi gì ra ngoài.
 export type State = 'working' | 'waiting' | 'failed' | 'idle'
-export type Person = { name: string; state: State; since: number | null; asked: string | null; said: string | null; paused: boolean }
+export type Person = { name: string; state: State; since: number | null; asked: string | null; /** `asked` là tin báo về, không phải việc được giao. */ told: boolean; said: string | null; paused: boolean }
 export type Task = { id: string; title: string; status: string; bot: string; at: number }
 export type Message = { id: string; from: string; to: string; kind: 'handoff' | 'question' | 'reply' | 'note'; subject: string; body: string; at: number | null }
 export type Room = { name: string; private: boolean; people: Person[]; tasks: Task[]; messages: Message[] }
@@ -26,20 +26,24 @@ function person(name: string, paused: boolean, chats: Chat[], waits: boolean): P
   // Một bot có thể có nhiều cuộc chat trong cùng phòng: ưu tiên cuộc đang chạy, rồi tới cuộc mới nhất.
   const chat = [...chats].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || b.lastActivityAt - a.lastActivityAt)[0]
   const state: State = waits ? 'waiting' : isOpen(chat) ? 'working' : chat.lastTurn?.outcome === 'failure' ? 'failed' : 'idle'
-  return { name, state, paused, since: chat.lastTurn?.at ?? null, asked: chat.lastAsked, said: chat.lastSaid }
+  return { name, state, paused, since: chat.lastTurn?.at ?? null, asked: chat.lastAsked, told: false, said: chat.lastSaid }
 }
 
 /** Việc do bot khác giao tới kèm một dòng mã ở đầu và bị Orca cắt ở 200 ký tự. */
-const ENVELOPE = /^\W*From: \S+ \(orca_session_id:([^)\s]+)\) \(\w+\)\W*Subject:\s*/i
+const ENVELOPE = /^\W*From: \S+ \(orca_session_id:([^)\s]+)\) \((\w+)\)\W*Subject:\s*/i
 
 /** Thay phần mã bằng tên người giao và tiêu đề đầy đủ; lấy câu trả lời từ tin nhắn nếu bot trả lời ở đó. */
 function readable(person: Person, room: Room, botOf: (chat: string) => string | undefined) {
   const envelope = person.asked?.match(ENVELOPE)
   if (envelope) {
-    const text = person.asked!.slice(envelope[0].length).replace(/^(re:\s*)+/i, '').trim()
+    const subject = person.asked!.slice(envelope[0].length)
+    const text = subject.replace(/^(re:\s*)+/i, '').trim()
     const giver = botOf(envelope[1])
     const source = room.messages.find((m) => m.to === person.name && m.subject && (text.startsWith(m.subject) || m.subject.startsWith(text)))
-    person.asked = `${giver ? `${giver}: ` : ''}${source?.subject ?? text}`
+    const kind = kindOf(envelope[2].toLowerCase(), subject)
+    person.told = kind === 'reply' || kind === 'note'
+    const verb = kind === 'reply' ? ' trả lời' : kind === 'note' ? ' nhắn' : ''
+    person.asked = `${giver ? `${giver}${verb}: ` : ''}${source?.subject ?? text}`
   }
   if (!person.said) person.said = room.messages.filter((m) => m.from === person.name && m.body).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0]?.body ?? null
 }

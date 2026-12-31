@@ -66,6 +66,19 @@ test('việc do bot khác giao hiện tên người giao và tiêu đề, không
   assert.equal(ba.said, 'Đã đọc xong')
 })
 
+test('câu trả lời gửi về không bị ghi thành việc được giao', () => {
+  const data = raw()
+  const chat = data.chats.Manager.find((c) => c.id === 'bot-group-member-m1')!
+  const ask = (type: string, subject: string) => {
+    chat.lastAsked = `──── From: X (orca_session_id:bot-group-member-b1) (${type}) ──── Subject: ${subject}`
+    const { asked, told } = buildOffice(data).rooms[0].people[0]
+    return [asked, told]
+  }
+  assert.deepEqual(ask('status', 'Re: Đọc tài liệu'), ['BA trả lời: Đọc tài liệu', true])
+  assert.deepEqual(ask('status', 'Đọc tài liệu'), ['BA nhắn: Đọc tài liệu', true])
+  assert.deepEqual(ask('handoff', 'Đọc tài liệu'), ['BA: Đọc tài liệu', false])
+})
+
 test('chỉ có lệnh xem, tên bot không chèn được cờ lệnh', () => {
   const all = (['bots', 'chats', 'tasks', 'messages', 'workers'] as const).map((name) => argsFor(name, 'BA').join(' '))
   assert.deepEqual(all, [

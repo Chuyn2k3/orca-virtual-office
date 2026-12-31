@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "virtual-office",
   "name": "Văn phòng ảo",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Xem các bot của bạn làm việc trong văn phòng: mỗi nhóm chat một phòng, mỗi bot một bàn. Chỉ xem, không điều khiển bot.",
   "engines": { "orca": ">=1.4.246" },
   "execution": "trusted-worker",

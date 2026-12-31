@@ -31,7 +31,9 @@ function span(time) {
   const m = minutes(time)
   return m < 1 ? 'dưới 1 phút' : m < 60 ? `${m} phút` : m < 48 * 60 ? `${Math.floor(m / 60)} giờ` : `${Math.floor(m / 1440)} ngày`
 }
-const ago = (time) => (time ? (minutes(time) < 1 ? 'vừa xong' : `${span(time)} trước`) : '')
+const ago = (time) => (time ? (minutes(time) < 1 ? 'vừa nãy' : `${span(time)} trước`) : '')
+const since = (verb, time) => (minutes(time) < 1 ? `vừa ${verb}` : `${verb} ${ago(time)}`)
+const capital = (text) => text[0].toUpperCase() + text.slice(1)
 const stuck = (person) => person.state === 'working' && person.since && Date.now() - person.since > LONG_TURN
 const asleep = (person) => person.state === 'idle' && person.since && Date.now() - person.since > NAP
 
@@ -41,9 +43,9 @@ const plain = (text) => (text ?? '').replace(/[`*#>|]+/g, '').replace(/\s+/g, ' 
 function condition(person) {
   if (person.paused) return 'Đang tạm nghỉ'
   if (person.state === 'waiting') return 'Chờ bạn duyệt'
-  if (person.state === 'failed') return `Bị lỗi ${ago(person.since)}`
+  if (person.state === 'failed') return person.since ? capital(since('bị lỗi', person.since)) : 'Bị lỗi'
   if (person.state === 'working') return `Đang làm ${span(person.since)}`
-  return person.since ? `Xong ${ago(person.since)}` : 'Chưa có việc'
+  return person.since ? capital(since('xong', person.since)) : 'Chưa có việc'
 }
 
 const called = (name) => (titleOf(name) ? `${name} (${titleOf(name)})` : name)
@@ -223,7 +225,7 @@ function drawPeople(room) {
     const line = working ? person.asked : person.said || person.asked
     const body = []
     if (stuck(person)) body.push(html('p', { className: 'hint', textContent: 'Lâu hơn bình thường. Mở chat của bot này để xem có bị kẹt không.' }))
-    if (person.asked) body.push(html('h3', { textContent: 'Được giao' }), html('p', { textContent: person.asked }))
+    if (person.asked) body.push(html('h3', { textContent: person.told ? 'Tin nhận gần nhất' : 'Được giao' }), html('p', { textContent: person.asked }))
     if (person.said) body.push(html('h3', { textContent: 'Trả lời gần nhất' }), html('p', { textContent: person.said }))
     const head = [face(person.name), html('span', { className: 'who' }, html('strong', {}, `${person.name} `, html('em', { textContent: titleOf(person.name) })), html('span', { className: 'when', textContent: condition(person) }), html('span', { className: 'line', textContent: plain(line) }))]
     return fold(`p|${current}|${person.name}`, `person ${person.state}${stuck(person) ? ' stuck' : ''}`, head, body)
@@ -258,7 +260,7 @@ function headline(room, workers) {
   if (count('failed')) parts.push(`${count('failed')} bot bị lỗi`)
   if (parts.length) return `${parts.join(', ')}.`
   const last = Math.max(0, ...room.people.map((p) => p.since ?? 0))
-  return last ? `Mọi người đang rảnh. Việc gần nhất xong ${ago(last)}.` : 'Phòng đã sẵn sàng. Nhắn @Manager trong nhóm chat để giao việc đầu tiên.'
+  return last ? `Mọi người đang rảnh. Việc gần nhất ${since('xong', last)}.` : 'Phòng đã sẵn sàng. Nhắn @Manager trong nhóm chat để giao việc đầu tiên.'
 }
 
 function drawTabs(rooms) {
