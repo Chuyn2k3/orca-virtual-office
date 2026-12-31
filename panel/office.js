@@ -92,7 +92,7 @@ function pick(name) {
 }
 
 const move = (node, frames, options) => (still.matches ? null : node?.animate(frames, options))
-const hop = (node, high = 9) => move(node?.querySelector('.figure'), [{ transform: 'none' }, { transform: `translateY(${-high}px)`, easing: 'ease-in' }, { transform: 'scale(1.06, .92)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' })
+const hop = (node, high = 9) => node?.querySelectorAll('.figure, .hands').forEach((part) => move(part, [{ transform: 'none' }, { transform: `translateY(${-high}px)`, easing: 'ease-in' }, { transform: 'scale(1.06, .92)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }))
 
 /** Bấm vào bot thì bot nhảy lên và nói một câu. */
 function chat(name) {
@@ -200,6 +200,8 @@ function drawRoom(room, workers) {
   fill(stage.core, stamp, () => [core(tasks)])
   fill(stage.ghosts, JSON.stringify(workers.map((worker) => [worker.id, worker.stalled])), () => [ghosts(workers)])
   $('scene').classList.toggle('live', workers.length > 0 || room.people.some((person) => person.state === 'working'))
+  // Có người đang làm thì các bàn rảnh lùi vào bóng tối.
+  $('scene').classList.toggle('busy', room.people.some((person) => person.state === 'working'))
   for (const person of room.people) {
     const node = stage.desks.get(person.name)
     if (!node) continue
@@ -257,6 +259,7 @@ function headline(room, workers) {
   const parts = []
   if (count('working')) parts.push(`${count('working')} bot đang làm`)
   if (workers.length) parts.push(`${workers.length} worker đang chạy`)
+  if (count('waiting')) parts.push(`${count('waiting')} bot đang chờ bạn`)
   if (count('failed')) parts.push(`${count('failed')} bot bị lỗi`)
   if (parts.length) return `${parts.join(', ')}.`
   const last = Math.max(0, ...room.people.map((p) => p.since ?? 0))

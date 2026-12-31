@@ -245,19 +245,20 @@ export function figure(look, walking = false) {
     path('M-4.800-34.500a1.300 1.700 0 1 0 2.600 0a1.300 1.700 0 1 0-2.600 0M2.200-34.500a1.300 1.700 0 1 0 2.600 0a1.300 1.700 0 1 0-2.600 0', 'eyes'),
     path('M-2-31q2 1.800 4 0', has('lady') ? 'mouth lips' : 'mouth'))
   if (has('lady')) head.append(path('M-5-36l-2-1.400M-4-36.600l-1.300-1.700M5-36l2-1.400M4-36.600l1.300-1.700', 'lash'), el('circle', { cx: -6, cy: -31.500, r: 1.700, class: 'blush' }), el('circle', { cx: 6, cy: -31.500, r: 1.700, class: 'blush' }))
-  if (has('brows')) head.append(path('M-6.300-37.600l4 1M6.300-37.600l-4 1', has('white') ? 'brow white' : 'brow'))
+  if (has('brows')) head.append(path('M-6.300-37.600l4 1M6.300-37.600l-4 1', has('white') ? 'brow white hat' : 'brow'))
   if (has('chin')) head.append(path('M-1.800-28.600h3.600L0-23.500z', '', { fill: look.hair }), path('M0-32q-2.500-.8-4.500 1.800M0-32q2.500-.8 4.500 1.800', 'brow'))
-  if (has('crown')) head.append(path('M-6-44.500l-2.500-8 4.500 3.500 4-6 4 6 4.500-3.500-2.500 8q-6-2-12 0z', 'crown'), el('circle', { cy: -47.500, r: 1.500, fill: '#e5402f' }))
+  if (has('crown')) head.append(el('g', { class: 'hat' }, path('M-6-44.500l-2.500-8 4.500 3.500 4-6 4 6 4.500-3.500-2.500 8q-6-2-12 0z', 'crown'), el('circle', { cy: -47.500, r: 1.500, fill: '#e5402f' })))
   if (has('spiky')) head.append(path('M-10.500-38l-2-6 4 1.500-.5-6 4.500 3 1.500-6 3.500 5 4-4.500.5 5.500 5-2-1.500 5 2 4.500q-10-6-21 0z', '', { fill: look.hair }))
   if (has('longbeard')) head.append(path('M-9-33q0 18 9 21 9-3 9-21-2 4.500-5 3.400-2-1.600-4 0-2-1.600-4 0-3 1.100-5-3.400z', has('white') ? 'beard' : 'beard dark'), path('M-1.800-28.500q1.800 1.500 3.600 0', 'mouth'))
   if (has('shades')) head.append(path('M-7.600-34.500a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0M.6-34.500a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0M-.6-35h1.200', 'shades'), path('M-5.800-35.800l1.300-1M2.400-35.800l1.300-1', 'glint'))
-  if (has('fedora')) head.append(path('M-15-40.500q15-6 30 0-15 5.500-30 0z', 'felt'), path('M-9.500-41.500q-.5-11.500 4.500-12 2.500 1.800 5 1.800t5-1.800q5 .5 4.500 12-9.500-3-19 0z', 'felt'), path('M-9.500-43q9.500-3 19 0', 'band'))
-  if (has('skullcap')) head.append(path('M-10.200-39.500q-.5-10.500 10.200-10.500t10.200 10.500q-10.200-4.500-20.400 0z', 'cap'), path('M-10-40q10-4.500 20 0', 'trim'), el('circle', { cy: -50.500, r: 2, fill: '#e5402f' }))
+  if (has('fedora')) head.append(el('g', { class: 'hat' }, path('M-15-40.500q15-6 30 0-15 5.500-30 0z', 'felt'), path('M-9.500-41.500q-.5-11.500 4.500-12 2.500 1.800 5 1.800t5-1.800q5 .5 4.500 12-9.500-3-19 0z', 'felt'), path('M-9.500-43q9.500-3 19 0', 'band')))
+  if (has('skullcap')) head.append(el('g', { class: 'hat' }, path('M-10.200-39.500q-.5-10.500 10.200-10.500t10.200 10.500q-10.200-4.500-20.400 0z', 'cap'), path('M-10-40q10-4.500 20 0', 'trim'), el('circle', { cy: -50.500, r: 2, fill: '#e5402f' })))
   if (has('doll')) head.append(path('M-2.700-30.500v3.800M2.700-30.500v3.800', 'joint'))
-  if (has('toad')) head.append(path('M-6.500-46q0-6.500 6.500-6.500t6.500 6.500q-6.500 2.500-13 0z', 'toad'), el('circle', { cx: -3.400, cy: -52.500, r: 2, class: 'toad' }), el('circle', { cx: 3.400, cy: -52.500, r: 2, class: 'toad' }), path('M-3.400-52.800v.1M3.400-52.800v.1', 'dot'), path('M-3-48.500q3 1.500 6 0', 'joint'))
-  if (has('papermask')) head.append(el('g', { transform: 'rotate(16 4 -46)' }, path('M-3.500-51.500q7.500-3 15 0 .5 10-7.500 12-8-2-7.500-12z', 'paper'), path('M-.5-47.500l3-.6M5.500-48.100l3 .6', 'slit'), path('M2.500-43.500h3', 'red')))
-  if (has('khanran')) head.append(path('M-10.600-36.500q-1-13.500 10.600-13.500t10.600 13.500q-10.600-7-21.200 0z', 'rag'), path('M-9.700-42q9.700-6 19.400 0M-7-46.500q7-3.500 14 0M-5-49v7M0-50v7.500M5-49v7', 'check'), path('M9.500-40l5.500-2.500-1 6z', 'rag'))
-  if (has('rat')) head.append(el('g', { transform: 'scale(-1 1)' }, path('M9-24q0-5.500 5-5.500 2.500-3 5 .5 1.500 2.500-1 3.500 0 2-2 2z', 'rat'), el('circle', { cx: 14.800, cy: -29.500, r: 1.500, class: 'ear' }), path('M17.600-27.600v.1', 'dot'), path('M9-24.500q-3.500.5-3 3.500', 'tail')))
+  if (has('toad')) head.append(el('g', { class: 'hat' }, path('M-6.500-46q0-6.500 6.500-6.500t6.500 6.500q-6.500 2.500-13 0z', 'toad'), el('circle', { cx: -3.400, cy: -52.500, r: 2, class: 'toad' }), el('circle', { cx: 3.400, cy: -52.500, r: 2, class: 'toad' }), path('M-3.400-52.800v.1M3.400-52.800v.1', 'dot'), path('M-3-48.500q3 1.500 6 0', 'joint')))
+  if (has('papermask')) head.append(el('g', { class: 'hat' }, el('g', { transform: 'rotate(16 4 -46)' }, path('M-3.500-51.500q7.500-3 15 0 .5 10-7.500 12-8-2-7.500-12z', 'paper'), path('M-.5-47.500l3-.6M5.500-48.100l3 .6', 'slit'), path('M2.500-43.500h3', 'red'))))
+  if (has('khanran')) head.append(el('g', { class: 'hat' }, path('M-10.600-36.500q-1-13.500 10.600-13.500t10.600 13.500q-10.600-7-21.200 0z', 'rag'), path('M-9.700-42q9.700-6 19.400 0M-7-46.500q7-3.500 14 0M-5-49v7M0-50v7.500M5-49v7', 'check'), path('M9.500-40l5.500-2.500-1 6z', 'rag')))
+  if (has('rat')) head.append(el('g', { class: 'hat' }, el('g', { transform: 'scale(-1 1)' }, path('M9-24q0-5.500 5-5.500 2.500-3 5 .5 1.500 2.500-1 3.500 0 2-2 2z', 'rat'), el('circle', { cx: 14.800, cy: -29.500, r: 1.500, class: 'ear' }), path('M17.600-27.600v.1', 'dot'), path('M9-24.500q-3.500.5-3 3.500', 'tail'))))
+  head.append(path('M.8-30.300q.4 3.600 2.300 3.300t1.300-3.900z', 'tongue'))
   g.append(head)
   return g
 }
@@ -296,6 +297,19 @@ const HOLO = {
   qa: 'M3 7l2.500 2.500L10 4.500M13 7h10M3 14l2.500 2.500 4.500-5M13 14h10M3 21l2.500 2.500 4.500-5M13 21h7'
 }
 
+/** Đôi tay gõ phím, vẽ đè lên mặt bàn để không bị khuất. Khuỷu tay đứng yên, cẳng tay nhấc lên hạ xuống. */
+function typing(look) {
+  const gold = look.extra.includes('gold')
+  const arm = (side, shoulder, elbow, hand) => {
+    const upper = `M${shoulder}L${elbow}`
+    const fore = `M${elbow}L${hand}`
+    const [cx, cy] = hand.split(' ')
+    return el('g', { class: `limb-${side}` }, path(upper, 'cuff'), path(upper, 'sleeve', { stroke: look.shirt }),
+      el('g', { class: `fore fore-${side}` }, path(fore, 'cuff'), path(fore, 'sleeve', { stroke: look.shirt }), path(`M${cx - 2.200} ${+cy + 2}v2M${cx} ${+cy + 2.600}v2M${+cx + 2.200} ${+cy + 2}v2`, gold ? 'fingers gold' : 'fingers'), el('circle', { cx, cy, r: 3.400, class: gold ? 'gold-hand' : 'skin fist' })))
+  }
+  return el('g', { class: 'hands' }, arm('l', '-9 -20', '-15 -13', '-7 -14.500'), arm('r', '9 -20', '14 -11', '4 -9.500'))
+}
+
 /** Một bàn có người ngồi. Trạng thái nằm ở class của nhóm, nên đổi trạng thái không phải vẽ lại. */
 export function desk(look, name, i) {
   const { x, y } = look
@@ -305,21 +319,31 @@ export function desk(look, name, i) {
   const [hx, hy] = at(x, y - 0.72, 58)
   const [px, py] = at(x - 0.6, y - 0.1, 18)
   const [sx, sy] = at(x - 1.12, y - 0.1, 61)
+  const role = name.toLowerCase()
+  const floor = cy + 3
   const g = el('g', { class: 'desk' },
+    el('linearGradient', { id: `beam-${i}`, x1: 0, y1: 1, x2: 0, y2: 0 }, ...stops(['0', 'beam-a'], ['1', 'beam-b'])),
     shadow(x + 0.1, y + 0.15, 42, 20),
-    el('ellipse', { class: 'halo', cx, cy: cy + 3, rx: 50, ry: 25 }),
+    el('ellipse', { class: 'wave', cx, cy: floor, rx: 50, ry: 25 }),
+    el('ellipse', { class: 'halo', cx, cy: floor, rx: 50, ry: 25 }),
+    path(`M${cx - 50} ${floor}a50 25 0 0 0 100 0L${cx + 24} ${floor - 122}h-36z`, 'beam', { fill: `url(#beam-${i})` }),
     el('g', { class: 'sitter', transform: `translate(${fx} ${fy + 3})` }, path('M-10-13v-16q10-7 20 0v16z', 'chair'), path('M-10-13v-16q10-7 20 0v16', 'chair-line'), figure(look)),
     solid('body', x - 0.9, y - 0.34, 1.8, 0.68, 0, 14),
     solid('top', x - 1.05, y - 0.48, 2.1, 0.96, 14.500, 18),
     line('strip', [x - 1.05, y + 0.48, 14], [x + 1.05, y + 0.48, 14], [x + 1.05, y - 0.48, 14]),
-    prop(look.prop, x + 0.84, y - 0.05),
-    path(`M${mx - 9.500} ${my - 11}l17 8.500v11l-17-8.500z`, 'laptop'), path(`M${mx - 9.500} ${my - 11}l17 8.500`, 'rim'),
-    el('ellipse', { class: 'logo', cx: mx - 1, cy: my - 1.500, rx: 1.600, ry: 1.900 }),
+    el('g', { class: 'clutter' }, prop(look.prop, x + 0.84, y - 0.05), el('g', { class: 'keyboard' }, solid('board', x, y - 0.46, 0.72, 0.34, 18, 19.500),
+      many('keys', [0, 1, 2].flatMap((row) => [0, 1, 2, 3, 4].map((k) => { const [a, b] = [x + 0.05 + k * 0.128, y - 0.43 + row * 0.1]; return [[a, b, 19.500], [a + 0.1, b, 19.500], [a + 0.1, b + 0.07, 19.500], [a, b + 0.07, 19.500]] }))),
+      flat('press press-l', x + 0.05, y - 0.43, 0.23, 0.28, 19.500), flat('press press-r', x + 0.43, y - 0.43, 0.23, 0.28, 19.500)),
+    el('g', { class: 'screen-side' }, path(`M${mx - 9.500} ${my - 11}l17 8.500v11l-17-8.500z`, 'laptop'), path(`M${mx - 9.500} ${my - 11}l17 8.500`, 'rim'),
+      el('ellipse', { class: 'logo', cx: mx - 1, cy: my - 1.500, rx: 1.600, ry: 1.900 }))),
+    el('g', { class: 'typing', transform: `translate(${fx} ${fy + 3})` }, path('M12-13l5-3M13-8h6M9-16l2-5', 'bam'), typing(look), ...['a', 'b', 'c'].map((one) => path('M-1-13.500h5.500v5h-5.500z', `cap-off cap-${one}`))),
     el('ellipse', { class: 'puck', cx: px, cy: py, rx: 5.500, ry: 2.800 }),
     el('g', { class: 'holo' },
       path(`M${px - 3} ${py}L${sx} ${sy + 28}l28 14L${px + 3} ${py}z`, 'holo-cone'),
       el('g', { transform: `matrix(1 .5 0 1 ${sx} ${sy})` }, el('g', { class: 'charm' },
-        path('M1-5h26v35h-26z', 'paper-charm'), path('M4-2h20M4 27h20', 'charm-rule'), path(HOLO[name.toLowerCase()] ?? HOLO.ba, 'glyph', { transform: 'translate(3.400 2.200) scale(.82)' })))),
+        path('M1-5h26v35h-26z', 'paper-charm'), path('M4-2h20M4 27h20', 'charm-rule'), path(HOLO[role] ?? HOLO.ba, 'glyph', { transform: 'translate(3.400 2.200) scale(.82)' })))),
+    el('g', { class: 'work', transform: `translate(${hx} ${hy - 18})` }, el('g', { class: 'spell' },
+      path('M-13-18h26v35h-26z', 'paper-charm'), path('M-10-15h20M-10 14h20', 'charm-rule'), path(HOLO[role] ?? HOLO.ba, 'glyph', { transform: 'translate(-10.600 -10.800) scale(.82)' }))),
     path(`M${hx + 10} ${hy + 8}h4l-4 5h4M${hx + 17} ${hy}h5l-5 6h5M${hx + 25} ${hy - 9}h6l-6 7h6`, 'snore'), path(`M${hx + 13} ${hy + 8}q-4 6 0 7t0-7z`, 'sweat'),
     el('g', { class: 'alert', transform: `translate(${hx + 15} ${hy})` }, path('M-8-9q0-5 5-5h7q5 0 5 5v6q0 5-5 5h-5l-6 5 1-6q-2-1-2-4z'), path('M.5-11v5.500M.5-2.500v.1', 'mark')))
   g.style.setProperty('--role', look.light)

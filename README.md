@@ -17,8 +17,8 @@ Biệt danh lấy từ truyện của Lâm Gia Thái Bảo, chỉ để hiển t
 
 | Nhìn thấy | Nghĩa là |
 |---|---|
-| Lá bùa vàng đung đưa, vòng sáng quanh bàn, đom đóm bay dọc dây dưới sàn | Đang làm |
-| Vòng sáng cam, giọt mồ hôi, bùa đứng yên | Đang làm hơn 30 phút, nên mở chat xem lại |
+| Gõ phím rồi đập Enter (mũ bật lên, phím văng, lá bùa vọt ra), bàn có đèn rọi, bảng tên sáng màu có ba chấm nhấp nháy, các bàn rảnh mờ đi | Đang làm |
+| Đèn và bảng tên màu cam, giọt mồ hôi, gõ chậm hẳn | Đang làm hơn 30 phút, nên mở chat xem lại |
 | Bàn không sáng | Rảnh |
 | Ngủ gật, Zzz | Rảnh hơn 45 phút |
 | Nhảy lên, sao bắn ra | Vừa xong một lượt |

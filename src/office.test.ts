@@ -41,6 +41,14 @@ test('việc của bot nằm đúng phòng, việc chờ duyệt làm đúng bot
   assert.equal(office.rooms[0].people[1].state, 'waiting')
 })
 
+test('Orca viết trạng thái bằng gạch dưới thì vẫn hiểu', () => {
+  const chat = { id: 'bot-group-member-b1', title: 'Dr Mayday' }
+  const item = (uid: string, status: string) => ({ uid, title: uid, status, chat, lastActivityAt: 1 })
+  const office = buildOffice(raw({ tasks: { BA: [item('a', 'needs_you'), item('b', 'in_progress')] } }))
+  assert.deepEqual(office.rooms[0].tasks.map((t) => t.status), ['needs-you', 'in-progress'])
+  assert.equal(office.rooms[0].people.find((p) => p.name === 'BA')?.state, 'waiting')
+})
+
 test('tin nhắn gắn đúng người, đúng giờ; tin không rõ người gửi bị bỏ', () => {
   const mail = (id: string, from: string, to: string, type: string, subject: string, body = '') => ({ id, type, subject, body, created_at: '2026-12-30T10:33:21Z', from_handle: `orca_session_id:${from}`, to_handle: `orca_session_id:${to}` })
   const { messages } = buildOffice(raw({ messages: [

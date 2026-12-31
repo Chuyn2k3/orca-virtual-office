@@ -72,8 +72,10 @@ export function buildOffice(raw: Raw): Office {
     const waits = new Set<string>()
     for (const item of raw.tasks[bot.name] ?? []) {
       const name = roomName(item.chat)
-      if (item.status === 'needs-you') waits.add(name)
-      open(name).tasks.push({ id: String(item.uid ?? `${bot.name}-${item.number}`), title: String(item.title ?? ''), status: String(item.status), bot: bot.name, at: Number(item.lastActivityAt ?? 0) })
+      // Orca trả về needs_you, in_progress; phần còn lại của plugin dùng gạch ngang.
+      const status = String(item.status).replaceAll('_', '-')
+      if (status === 'needs-you') waits.add(name)
+      open(name).tasks.push({ id: String(item.uid ?? `${bot.name}-${item.number}`), title: String(item.title ?? ''), status, bot: bot.name, at: Number(item.lastActivityAt ?? 0) })
     }
     for (const [name, chats] of byRoom) open(name).people.push(person(bot.name, Boolean(bot.paused), chats, waits.has(name)))
   }
